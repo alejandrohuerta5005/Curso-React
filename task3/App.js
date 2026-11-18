@@ -301,7 +301,8 @@ const handleContactPress = (name) => {
               onPress={handleSharePress}
             /> */}
             <Button
-              title='Share profile'
+              title='SHARE PROFILE'
+              color={COLORS.primary}
              onPress={() => setModalVisible(true)}
             />
           </View>
@@ -347,21 +348,21 @@ const handleContactPress = (name) => {
                 );
               })}
             </ScrollView>
-            <Pressable disabled={isShareDisabled} onPress={handleConfirmShare}>
-              <Text style={styles.shareButtonText}>
-                {isShareDisabled ? "Selected contacts" : `Share with ${selectedContacts.length}`}
-              </Text>
-            </Pressable>
+              <Pressable disabled={isShareDisabled} onPress={handleConfirmShare} style={[styles.shareButton, isShareDisabled && styles.shareButtonDisabled]}>
+                <Text style={styles.shareButtonText}>
+                  {isShareDisabled ? 'Select contacts' : `Share with ${selectedContacts.length}`}
+                </Text>
+              </Pressable>
 
-            <Pressable
-              onPress={closeModal}
-              style={({ pressed }) => [
-                styles.sheetClose,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.sheetCloseText}>Close</Text>
-            </Pressable>
+              <Pressable
+                onPress={closeModal}
+                style={({ pressed }) => [
+                  styles.sheetClose,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.sheetCloseText}>Cancel</Text>
+              </Pressable>
           </View>
         </View>
       </Modal>
