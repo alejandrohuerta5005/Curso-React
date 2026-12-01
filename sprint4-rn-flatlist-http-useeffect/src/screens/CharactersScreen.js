@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -33,6 +33,11 @@ export default function CharactersScreen() {
   const [searchText, setSearchText] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
+  // requestId cambia con cada búsqueda o actualización para ignorar respuestas viejas
+  const requestId = useRef(0);
+  // Bloquea de inmediato un segundo disparo de "cargar más"
+  const loadingMoreRef = useRef(false);
+
   // Paso 10: temporizador con limpieza para evitar saturar la API
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -42,9 +47,10 @@ export default function CharactersScreen() {
     return () => clearTimeout(timer);
   }, [searchText]);
 
-  // Paso 4, 6 y 10: carga inicial / búsqueda / reintento con protección ante respuestas tardías
+  // Paso 4, 6 y 10: carga inicial, búsqueda y reintento
   useEffect(() => {
     let active = true;
+    requestId.current += 1;
 
     async function loadCharacters() {
       try {
@@ -59,6 +65,8 @@ export default function CharactersScreen() {
         setHasNextPage(data.hasNextPage);
       } catch (e) {
         if (!active) return;
+        setCharacters([]);
+        setHasNextPage(false);
         setError(e.message || 'Ocurrió un error al cargar los personajes.');
       } finally {
         if (active) {
@@ -81,9 +89,12 @@ export default function CharactersScreen() {
 
   // Paso 8: cargar siguiente página sin duplicados
   async function handleLoadMore() {
-    if (loading || loadingMore || refreshing || !hasNextPage) {
+    if (loading || loadingMoreRef.current || refreshing || !hasNextPage) {
       return;
     }
+
+    const id = requestId.current;
+    loadingMoreRef.current = true;
 
     try {
       setLoadingMore(true);
@@ -91,6 +102,7 @@ export default function CharactersScreen() {
 
       const nextPage = page + 1;
       const data = await getCharacters({ page: nextPage, name: debouncedSearch });
+      if (id !== requestId.current) return;
 
       setCharacters((prev) => {
         const seenIds = new Set(prev.map((item) => item.id));
@@ -100,8 +112,10 @@ export default function CharactersScreen() {
       setPage(nextPage);
       setHasNextPage(data.hasNextPage);
     } catch (e) {
+      if (id !== requestId.current) return;
       setError(e.message || 'No se pudieron cargar más personajes.');
     } finally {
+      loadingMoreRef.current = false;
       setLoadingMore(false);
     }
   }
@@ -112,15 +126,21 @@ export default function CharactersScreen() {
       return;
     }
 
+    requestId.current += 1;
+    const id = requestId.current;
+
     try {
       setRefreshing(true);
       setError(null);
 
       const data = await getCharacters({ page: 1, name: debouncedSearch });
+      if (id !== requestId.current) return;
+
       setCharacters(data.results);
       setPage(1);
       setHasNextPage(data.hasNextPage);
     } catch (e) {
+      if (id !== requestId.current) return;
       setError(e.message || 'No se pudo actualizar la lista.');
     } finally {
       setRefreshing(false);
@@ -220,5 +240,4 @@ const styles = StyleSheet.create({
   listContent: { paddingBottom: 24 },
   footer: { marginVertical: 16 },
   footerError: { color: COLORS.danger, textAlign: 'center', marginVertical: 16 },
-  placeholder: { color: COLORS.textMuted, fontSize: 16, marginTop: 24 },
 });
