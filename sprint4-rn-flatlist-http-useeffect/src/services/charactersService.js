@@ -14,33 +14,32 @@ import { API_BASE_URL } from '../config/constants';
 // Lee las reglas completas en la GUIA_ALUMNO.md, Paso 2.
 
 export async function getCharacters({ page = 1, name = '' } = {}) {
-  // TODO Paso 2: implementa la petición HTTP y devuelve el objeto del contrato.
-  const search  = name;
-  let url = `${API_BASE_URL}/characters?page=${page}`;
-  if (search){
-    url += `&name=${encodeURIComponent(search)}`
+  const query = name.trim();
+  let url = `${API_BASE_URL}/character?page=${page}`;
+
+  if (query.length > 0) {
+    url += `&name=${encodeURIComponent(query)}`;
   }
-  // paso 3 
+
   const response = await fetch(url);
-  //regla 4
-  if(response.status === 404){
+
+  if (response.status === 404) {
     return {
       results: [],
       hasNextPage: false,
     };
   }
 
-  // regla 5
-  if(!response.ok){
-    throw new Error(`No se pudo obtener la informacion (codigo ${response.status}) intente de nuevo`);
+  if (!response.ok) {
+    throw new Error(
+      `No se pudo obtener la información (código ${response.status}), intente de nuevo`
+    );
   }
 
   const data = await response.json();
 
   return {
-    results: data.results,
-    hasNextPage: data.info.next !== null,
+    results: Array.isArray(data.results) ? data.results : [],
+    hasNextPage: Boolean(data.info?.next),
   };
-
-
 }
