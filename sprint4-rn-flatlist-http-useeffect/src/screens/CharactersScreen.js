@@ -1,61 +1,198 @@
-import { View, Text, StyleSheet } from 'react-native';
-import {useStates,useEffect} from 'react';
-import { COLORS } from '../config/constants';
-import { getCharacters } from '../services/charactersService';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import CharacterCard from '../components/CharacterCard';
+import StateMessage from '../components/StateMessage';
+import { COLORS, DEBOUNCE_MS } from '../config/constants';
+import { getCharacters } from '../services/charactersService';
 
-// ✍️ LO PROGRAMAS TÚ (Pasos 3 al 10)
-//
-// Sigue la GUIA_ALUMNO.md. Cada TODO indica en qué paso debes trabajar
-// en ese punto. Puedes borrar los comentarios TODO conforme los resuelvas.
-//
-// Los estilos de abajo ya están listos. Nombres disponibles:
-//   container, title, input, loader, separator, listContent, footer, footerError
-
-// TODO Paso 3: importa de 'react' lo que necesites y trae getCharacters del servicio.
-// TODO Paso 5: importa lo que falte de 'react-native' y el componente CharacterCard.
+function ItemSeparator() {
+  return <View style={styles.separator} />;
+}
 
 export default function CharactersScreen() {
-  // TODO Paso 3: declara los estados (personajes, carga, error).
-  const [characters, setCharacters] = useStates([]);
-  const [loading, setLoading] = useStates(true);
-  const [error, setError] = useStates(null);
+  // Paso 3: estados principales
+  const [characters, setCharacters] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  // TODO Paso 4: primera carga de datos con useEffect.
-  useEffect[() => {
-    async function loadFirstPage() {
+  // Paso 8 y 9: paginación y pull to refresh
+  const [page, setPage] = useState(1);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Paso 6 y 10: reintento y búsqueda con debounce
+  const [retryCount, setRetryCount] = useState(0);
+  const [searchText, setSearchText] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  // Paso 10: temporizador con limpieza para evitar saturar la API
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchText);
+    }, DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [searchText]);
+
+  // Paso 4, 6 y 10: carga inicial / búsqueda / reintento con protección ante respuestas tardías
+  useEffect(() => {
+    let active = true;
+
+    async function loadCharacters() {
       try {
-        const data = await getCharacters({ page: 1 });
-        setLoading(false);
-      } catch (e) {
-        setError(e.message);
-        setLoading(false);
-      } finally {
-        setLoading(false);
-      }
-    }   loadFirstPage();
-  }, []];
+        setLoading(true);
+        setError(null);
 
-  // TODO Paso 6: estados de carga / error y reintento.
-  // TODO Paso 8: paginación (estado extra + función para cargar más).
-  // TODO Paso 9: pull to refresh.
-  // TODO Paso 10: búsqueda con debounce.
+        const data = await getCharacters({ page: 1, name: debouncedSearch });
+        if (!active) return;
+
+        setCharacters(data.results);
+        setPage(1);
+        setHasNextPage(data.hasNextPage);
+      } catch (e) {
+        if (!active) return;
+        setError(e.message || 'Ocurrió un error al cargar los personajes.');
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadCharacters();
+
+    return () => {
+      active = false;
+    };
+  }, [debouncedSearch, retryCount]);
+
+  // Paso 6: reintentar carga inicial
+  function handleRetry() {
+    setRetryCount((prev) => prev + 1);
+  }
+
+  // Paso 8: cargar siguiente página sin duplicados
+  async function handleLoadMore() {
+    if (loading || loadingMore || refreshing || !hasNextPage) {
+      return;
+    }
+
+    try {
+      setLoadingMore(true);
+      setError(null);
+
+      const nextPage = page + 1;
+      const data = await getCharacters({ page: nextPage, name: debouncedSearch });
+
+      setCharacters((prev) => {
+        const seenIds = new Set(prev.map((item) => item.id));
+        const newItems = data.results.filter((item) => !seenIds.has(item.id));
+        return [...prev, ...newItems];
+      });
+      setPage(nextPage);
+      setHasNextPage(data.hasNextPage);
+    } catch (e) {
+      setError(e.message || 'No se pudieron cargar más personajes.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  // Paso 9: pull to refresh desde la página 1
+  async function handleRefresh() {
+    if (loading || refreshing) {
+      return;
+    }
+
+    try {
+      setRefreshing(true);
+      setError(null);
+
+      const data = await getCharacters({ page: 1, name: debouncedSearch });
+      setCharacters(data.results);
+      setPage(1);
+      setHasNextPage(data.hasNextPage);
+    } catch (e) {
+      setError(e.message || 'No se pudo actualizar la lista.');
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  function renderFooter() {
+    if (loadingMore) {
+      return (
+        <ActivityIndicator
+          size="small"
+          color={COLORS.primary}
+          style={styles.footer}
+        />
+      );
+    }
+
+    if (error && characters.length > 0) {
+      return <Text style={styles.footerError}>{error}</Text>;
+    }
+
+    return null;
+  }
 
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Rick and Morty</Text>
 
-      {/* TODO Paso 10: aquí va el campo de búsqueda. */}
+      {/* Paso 10: campo de búsqueda fuera del bloque condicional para conservar el foco y teclado */}
+      <TextInput
+        style={styles.input}
+        placeholder="Buscar por nombre..."
+        placeholderTextColor={COLORS.textMuted}
+        value={searchText}
+        onChangeText={setSearchText}
+        autoCorrect={false}
+        autoCapitalize="none"
+        clearButtonMode="while-editing"
+      />
 
-      {/* TODO Paso 5: sustituye este texto por tu FlatList. */}
-      <flatList
-        data = {characters}
-        keyExtractor = {(item) => String(item.id)}
-        renderItem = {({item}) => <CharacterCard character={item} />}
-        contentContainerStyle = {styles.listContent}
-      ></flatList>
-
-      <Text style={styles.placeholder}>Aquí aparecerá la lista de personajes.</Text>
+      {/* Paso 6: estado de carga inicial */}
+      {loading && !refreshing ? (
+        <ActivityIndicator
+          size="large"
+          color={COLORS.primary}
+          style={styles.loader}
+        />
+      ) : error && characters.length === 0 ? (
+        /* Paso 6: error sin personajes con botón Reintentar */
+        <StateMessage
+          message={error}
+          actionLabel="Reintentar"
+          onAction={handleRetry}
+        />
+      ) : (
+        /* Paso 5, 7, 8, 9 y 10: FlatList completa */
+        <FlatList
+          data={characters}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={({ item }) => <CharacterCard character={item} />}
+          ItemSeparatorComponent={ItemSeparator}
+          ListEmptyComponent={
+            <StateMessage message="No hay personajes que coincidan con la búsqueda." />
+          }
+          ListFooterComponent={renderFooter}
+          onEndReached={handleLoadMore}
+          onEndReachedThreshold={0.5}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+          contentContainerStyle={styles.listContent}
+        />
+      )}
     </View>
   );
 }
